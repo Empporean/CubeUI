@@ -1,0 +1,1336 @@
+local Players = game:GetService('Players')
+local HttpService = game:GetService('HttpService')
+local TweenService = game:GetService('TweenService')
+local ContextActionService = game:GetService('ContextActionService')
+local UIS = game:GetService('UserInputService')
+
+local LocalPlayer = Players.LocalPlayer
+
+local Camera = workspace.CurrentCamera
+local OriginalFov = Camera.FieldOfView
+
+local Assets = {
+	['CommunityLogos'] = {
+		Discord = 'rbxassetid://101192191207677',
+		Telegram = 'rbxassetid://115860270107061',
+		Website = 'rbxassetid://7744394226',
+	},
+
+	['Colors'] = {
+		UIStroke = Color3.fromRGB(49, 29, 90)
+	},
+	['ColorSequences'] = {
+		Discord = ColorSequence.new(Color3.fromRGB(21, 134, 255), Color3.fromRGB(180, 74, 255));
+		Telegram = ColorSequence.new{ColorSequenceKeypoint.new(0.000, Color3.fromRGB(56, 134, 245)),ColorSequenceKeypoint.new(1.000, Color3.fromRGB(9, 181, 214))};
+		Website = ColorSequence.new{ColorSequenceKeypoint.new(0.000, Color3.fromRGB(151, 51, 229)),ColorSequenceKeypoint.new(1.000, Color3.fromRGB(219, 41, 124))};
+	},
+
+	["Icons"] = {},
+
+	['Themes'] = {
+		['Violet'] = {
+			Thickness = Color3.fromRGB(50, 30, 91);
+			Bar = Color3.fromRGB(137, 82, 255);
+			MainGradient = ColorSequence.new(Color3.fromRGB(21, 134, 255), Color3.fromRGB(180, 74, 255));
+			Background = Color3.fromRGB(23, 25, 35);
+		};
+		['Aqua'] = {
+			Thickness = Color3.fromRGB(0, 20, 37);
+			Bar = Color3.fromRGB(92, 247, 255);
+			MainGradient = ColorSequence.new(Color3.fromRGB(14, 93, 176), Color3.fromRGB(19, 131, 243));
+			Background = Color3.fromRGB(23, 25, 35);
+		}
+	}
+}
+
+local Success, Response = pcall(function()
+
+	Assets.Icons = require(script.Icons) or HttpService:JSONDecode(game:HttpGetAsync("https://raw.githubusercontent.com/frappedevs/lucideblox/refs/heads/master/src/modules/util/icons.json")).icons
+end)
+
+if Success then
+	print('Sucessfully loaded Icons!')
+end
+
+if Response then
+	print(Response)
+end
+
+local Tween = {}
+
+function Tween:AddHoverAndClick(Element, Button)
+	local OriginalSize = Element.Size
+
+	local HoverScale = 1.05
+	local ClickScale = 0.9
+
+	local TweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+
+	local function makeTween(scl)
+		local newSize = UDim2.new(
+			OriginalSize.X.Scale * scl,
+			OriginalSize.X.Offset * scl,
+			OriginalSize.Y.Scale * scl,
+			OriginalSize.Y.Offset * scl
+		)
+		return TweenService:Create(Element, TweenInfo, {Size = newSize})
+	end
+
+	Button.MouseEnter:Connect(function()
+		makeTween(HoverScale):Play()
+	end)
+
+	Button.MouseLeave:Connect(function()
+		makeTween(1):Play()
+	end)
+
+	Button.MouseButton1Click:Connect(function()
+		local shrink = makeTween(ClickScale)
+		local reset = makeTween(1)
+		shrink:Play()
+		shrink.Completed:Connect(function()
+			reset:Play()
+		end)
+	end)
+end
+
+function Tween:CreateFovFrame(Element, Type, origSize, BlurEnabled)
+	local Blur = nil
+
+	if BlurEnabled == true then
+		if game:GetService('Lighting'):FindFirstChild('Blur') then
+			Blur = game:GetService('Lighting'):FindFirstChild('Blur')
+		else
+			Blur = Instance.new('BlurEffect')
+			Blur.Size = 0
+			Blur.Parent = game.Lighting
+		end
+	end
+
+	Element.Size = UDim2.new(0, 0, 0, 0)
+	local TweenInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+
+	local function makeFrameTween(scl, alpha)
+		local newSize = UDim2.new(
+			origSize.Y.Scale * scl,
+			origSize.X.Offset * scl,
+			origSize.Y.Scale * scl,
+			origSize.Y.Offset * scl
+		)
+		return TweenService:Create(Element, TweenInfo, {Size = newSize, BackgroundTransparency = alpha})
+	end
+
+	local function makeTween(fov, blurSize)
+		if BlurEnabled == false then return end
+		return TweenService:Create(Camera, TweenInfo, {FieldOfView = fov}), TweenService:Create(Blur, TweenInfo, {Size = blurSize})
+	end
+
+	local function popIn()
+		Element.Visible = true
+		local frameTween = makeFrameTween(1, 0)
+		frameTween:Play()
+		if BlurEnabled then
+			local camTween, blurTween = makeTween(OriginalFov + 10, 20)
+			blurTween:Play()
+			camTween:Play()
+		end
+	end
+
+	local function popOut()
+		local frameTween = makeFrameTween(0, 1)
+		frameTween:Play()
+		if BlurEnabled then
+			local camTween, blurTween = makeTween(OriginalFov, 0)
+			blurTween:Play()
+			camTween:Play()
+		end
+		frameTween.Completed:Connect(function()
+			Element.Visible = false
+		end)
+	end
+
+	if Type == 'In' then
+		popIn()
+	else
+		popOut()
+	end
+end
+
+local UILib = {
+	Tabs = {
+		Modules = {}	
+	},
+}
+UILib.__index = UILib
+UILib._LastButton = nil
+
+local function SetProperties(Element, List)
+	for Property, Value in next, List do
+		Element[Property] = Value
+	end
+end
+
+local function Button(Properties)
+	local Button = Instance.new('TextButton')
+
+	Button.FontFace = Font.fromId(12187365977)
+	Button.BackgroundTransparency = 1
+	SetProperties(Button, Properties)
+
+	return Button
+end
+
+local function ImageButton(Properties)
+	local ImageButton = Instance.new('ImageButton')
+
+	ImageButton.BackgroundTransparency = 1
+	SetProperties(ImageButton, Properties)
+
+	return ImageButton
+end
+
+local function ImageLabel(Properties)
+	local ImageLabel = Instance.new('ImageLabel')
+
+	ImageLabel.BackgroundTransparency = 1
+	SetProperties(ImageLabel, Properties)
+
+	return ImageLabel
+end
+
+local function Frame(Properties)
+	local Frame = Instance.new('Frame')
+	SetProperties(Frame, Properties)
+
+	return Frame
+end
+
+local function Label(Properties)
+	local Label = Instance.new('TextLabel')
+
+	Label.FontFace = Font.fromId(12187365977)
+	Label.BackgroundTransparency = 1
+	SetProperties(Label, Properties)
+
+	return Label
+end
+
+local function ScrollingFrame(Properties)
+	local ScrollingFrame = Instance.new('ScrollingFrame')
+
+	ScrollingFrame.BackgroundTransparency = 1
+	ScrollingFrame.ScrollBarImageTransparency = 1
+	SetProperties(ScrollingFrame, Properties)
+
+	return ScrollingFrame
+end
+
+local function UIStroke(Properties)
+	local UIStroke = Instance.new('UIStroke')
+
+	UIStroke.Color = Assets.Colors.UIStroke
+	UIStroke.Thickness = 0.5
+	SetProperties(UIStroke, Properties)
+
+	return UIStroke
+end
+
+local function UIListLayout(Properties)
+	local UIListLayout = Instance.new('UIListLayout')
+
+	UIListLayout.Padding = UDim.new(0, 5)
+	UIListLayout.HorizontalFlex = Enum.UIFlexAlignment.SpaceAround
+	SetProperties(UIListLayout, Properties)
+
+	return UIListLayout
+end
+
+local function UICorner(Properties)
+	local UICorner = Instance.new('UICorner')
+
+	UICorner.CornerRadius = UDim.new(0, 8)
+	SetProperties(UICorner, Properties)
+
+	return UICorner
+end
+
+local function UIGradient(Properties)
+	local UIGradient = Instance.new('UIGradient')
+
+	UIGradient.Rotation = 45
+	SetProperties(UIGradient, Properties)
+
+	return UIGradient
+end
+
+local function UITextSizeConstraint(Properties)
+	local UITextSizeConstraint = Instance.new('UITextSizeConstraint')
+
+	SetProperties(UITextSizeConstraint, Properties)
+
+	return UITextSizeConstraint
+end
+
+local function UIAspectRatioConstraint(Properties)
+	local UIAspectRatioConstraint = Instance.new('UIAspectRatioConstraint')
+
+	SetProperties(UIAspectRatioConstraint, Properties)
+
+	return UIAspectRatioConstraint
+end
+
+local function MakeDraggable(DragPoint, Frame)
+	pcall(function()
+		local Dragging = false
+		local DragInput
+		local Offset = nil
+		local CurrentTween = nil
+
+		DragPoint.InputBegan:Connect(function(Input)
+			if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+				Dragging = true
+				local MousePos = UIS:GetMouseLocation()
+				Offset = Frame.Position - UDim2.new(0, MousePos.X, 0, MousePos.Y)
+
+				DragInput = UIS.InputChanged:Connect(function(Input)
+					if Dragging and (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) then
+						local MousePos = UIS:GetMouseLocation()
+						local TargetPosition = Offset + UDim2.new(0, MousePos.X, 0, MousePos.Y)
+						if CurrentTween then
+							CurrentTween:Cancel()
+						end
+
+						CurrentTween = TweenService:Create(Frame, TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), {Position = TargetPosition})
+						CurrentTween:Play()
+					end
+				end)
+			end
+		end)
+
+		DragPoint.InputEnded:Connect(function(Input)
+			if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+				if DragInput then
+					DragInput:Disconnect()
+				end
+				Dragging = false
+				if CurrentTween then
+					CurrentTween:Cancel()
+					CurrentTween = nil
+				end
+			end
+		end)
+	end)
+end
+
+function UILib.Window(Properties)
+	local self = {}
+
+	self.Title = Properties.Title
+	self.Version = Properties.Version
+
+	self.OpenKey = Properties.WindowKeybind
+	self.Blur = Properties.Blur or false
+
+	self.Theme = Assets.Themes[Properties.Theme]
+	
+	self.Modules = {}
+
+	if Properties.UIType == 'ScreenGui' then
+		local ScreenGui = Instance.new('ScreenGui')
+		ScreenGui.Parent = LocalPlayer.PlayerGui
+
+		self.Gui = ScreenGui
+		self.Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	else
+		self.Gui = gethui()
+	end
+
+	self.Background = Frame({
+		["ZIndex"] = 0;
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = self.Theme.Background;
+		["AnchorPoint"] = Vector2.new(0.5, 0.5);
+		["Size"] = UDim2.new(0.621, 0,0.862, 0);
+		["Position"] = UDim2.new(0.5, 0, 0.5, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[Background]];
+		["Parent"] = self.Gui
+	})
+
+	local OriginalSizeBackground = self.Background.Size;
+
+	self.Background.Visible = false
+
+	ContextActionService:BindAction('OpenWindow', function(actionName, UIS, _obj)
+		if UIS == Enum.UserInputState.Begin then
+			if self.Background.Visible == false then
+				Tween:CreateFovFrame(self.Background, 'In', OriginalSizeBackground, self.Blur)
+			else
+				Tween:CreateFovFrame(self.Background, 'Out', OriginalSizeBackground, self.Blur)
+			end
+		end
+	end, false, self.OpenKey)
+
+	self.DownFrame = Frame({
+		["ZIndex"] = 0;
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(27, 33, 45);
+		["Size"] = UDim2.new(0.97, 0, 0.04571, 0);
+		["Position"] = UDim2.new(0.03, 0, 0.95429, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[DownFrame]];
+		["Parent"] = self.Background
+	})
+
+	UICorner({}).Parent = self.DownFrame
+	UIStroke({Color = self.Theme.Thickness}).Parent = self.DownFrame
+
+	Frame({
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(27, 33, 45);
+		["Size"] = UDim2.new(0.0268, 0, 0.375, 0);
+		["Position"] = UDim2.new(0.974, 0, 0, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[Holder]];
+	}).Parent = self.DownFrame
+
+	local DragPoint = Frame({
+		['BackgroundTransparency'] = 1;
+		["Size"] = UDim2.new(1, 0, 0, 50);
+		["Parent"] = self.Background;
+	})
+
+	MakeDraggable(DragPoint, self.Background)
+
+	if Properties.Info == true then
+		task.spawn(function()
+			self.InfoFrame = Frame({
+				["BorderSizePixel"] = 0;
+				["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+				["Size"] = UDim2.new(0.2, 0, 0.08286, 0);
+				["Position"] = UDim2.new(0, 0, 0.91714, 0);
+				["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+				["Name"] = [[InfoFrame]];
+				["BackgroundTransparency"] = 1;
+				['Parent'] = self.Background
+			})
+
+			self.BackgroundBar = Frame({
+				["BorderSizePixel"] = 0;
+				["BackgroundColor3"] = Color3.fromRGB(46, 56, 73);
+				["Size"] = UDim2.new(0.9, 0, 0.10345, 0);
+				["Position"] = UDim2.new(0.046, 0, 0.66552, 0);
+				["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+				["Name"] = [[BackgroundBar]];
+				['Parent'] = self.InfoFrame
+			})
+
+			self.Bar = Frame({
+				["BorderSizePixel"] = 0;
+				["BackgroundColor3"] = self.Theme.Bar;
+				["Size"] = UDim2.new(0.61111, 0, 1, 0);
+				["Position"] = UDim2.new(0, 0, -0.2, 0);
+				["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+				["Name"] = [[Bar]];
+				['Parent'] = self.BackgroundBar
+			})
+
+			UIGradient({['Rotation'] = 0; ['Color'] = self.Theme.MainGradient;}).Parent = self.Bar
+
+			UICorner({}).Parent = self.BackgroundBar
+			UICorner({}).Parent = self.InfoFrame
+
+			self.MemoryLabel = Label({
+				["TextWrapped"] = true;
+				["BorderSizePixel"] = 0;
+				["TextSize"] = 10;
+				["TextScaled"] = true;
+				["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+				["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Regular, Enum.FontStyle.Normal);
+				["TextColor3"] = Color3.fromRGB(46, 56, 73);
+				["BackgroundTransparency"] = 1;
+				["Size"] = UDim2.new(1.09, 0, 1.2069, 0);
+				["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+				["Text"] = [[Memory: 900 MB]];
+				["Name"] = [[MemoryLabel]];
+				["Position"] = UDim2.new(-0.045, 0, -0.21035, 0);
+				['Parent'] = self.InfoFrame
+			})
+
+			UITextSizeConstraint({["MaxTextSize"] = 10;}).Parent = self.MemoryLabel
+
+			Label({
+				["TextWrapped"] = true;
+				["BorderSizePixel"] = 0;
+				["TextSize"] = 10;
+				["TextScaled"] = true;
+				["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+				["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Regular, Enum.FontStyle.Normal);
+				["TextColor3"] = Color3.fromRGB(46, 56, 73);
+				["BackgroundTransparency"] = 1;
+				["Size"] = UDim2.new(0.58765, 0, 1.2069, 0);
+				["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+				["Text"] = [[NexusLib]];
+				["Name"] = [[UILibLabel]];
+				["Position"] = UDim2.new(4.44625, 0, 0.16897, 0);
+			}).Parent = self.InfoFrame
+
+			UITextSizeConstraint({["MaxTextSize"] = 10;}).Parent = self.InfoFrame.UILibLabel
+
+			Label({
+				["TextWrapped"] = true;
+				["BorderSizePixel"] = 0;
+				["TextSize"] = 10;
+				["TextScaled"] = true;
+				["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+				["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Regular, Enum.FontStyle.Normal);
+				["TextColor3"] = Color3.fromRGB(46, 56, 73);
+				["BackgroundTransparency"] = 1;
+				["Size"] = UDim2.new(0.59, 0, 1.2069, 0);
+				["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+				["Text"] = 'V' .. self.Version;
+				["Name"] = [[VersionLabel]];
+				["Position"] = UDim2.new(0.89, 0, 0.13448, 0);
+			}).Parent = self.InfoFrame
+
+			UITextSizeConstraint({["MaxTextSize"] = 10;}).Parent = self.InfoFrame.VersionLabel
+
+			Frame({
+				["BorderSizePixel"] = 0;
+				["BackgroundColor3"] = self.Theme.Thickness;
+				["Size"] = UDim2.new(1, 0, -0.03448, 0);
+				["Position"] = UDim2.new(0, 0, 0.069, 0);
+				["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+				["Name"] = [[Line]];
+			}).Parent = self.InfoFrame
+		end)
+	end
+
+	self.PanelFrame = Frame({
+		["ZIndex"] = 0;
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(27, 33, 45);
+		["Size"] = UDim2.new(0.2, 0, 1, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[PanelFrame]];
+		["Parent"] = self.Background;
+	})
+
+	UICorner({}).Parent = self.PanelFrame
+
+	Frame({
+		["ZIndex"] = 0;
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = self.Theme.Thickness;
+		["Size"] = UDim2.new(0.01, 0, 1, 0);
+		["Position"] = UDim2.new(1, 0, 0, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[Line]];
+	}).Parent = self.PanelFrame
+
+	self.ModulesScrollingFrame = ScrollingFrame({
+		["Active"] = true;
+		["ScrollingDirection"] = Enum.ScrollingDirection.Y;
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["ScrollBarImageTransparency"] = 1;
+		["AutomaticCanvasSize"] = Enum.AutomaticSize.X;
+		["Size"] = UDim2.new(0.2, 0, 0.66, 0);
+		["ScrollBarImageColor3"] = Color3.fromRGB(32, 40, 54);
+		["Position"] = UDim2.new(0, 0, 0.14564, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["ScrollBarThickness"] = 0;
+		["BackgroundTransparency"] = 1;
+		["Parent"] = self.Background
+	})
+
+	UIListLayout({
+		["HorizontalFlex"] = Enum.UIFlexAlignment.SpaceAround;
+		["Padding"] = UDim.new(0, 5);
+		["SortOrder"] = Enum.SortOrder.LayoutOrder;
+	}).Parent = self.ModulesScrollingFrame
+
+	UIStroke({
+		["Thickness"] = 0.5;
+		["Color"] = self.Theme.Thickness;
+	}).Parent = self.ModulesScrollingFrame
+
+	self.TabFrame = Frame({
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["Size"] = UDim2.new(0.796, 0, 0.85429, 0);
+		["Position"] = UDim2.new(0.204, 0, 0.1, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[TabFrame]];
+		["BackgroundTransparency"] = 1;
+		["Parent"] = self.Background
+	})
+
+	self.TabFrameScrolling = ScrollingFrame({
+		["ZIndex"] = 100;
+		["Active"] = true;
+		["ScrollingDirection"] = Enum.ScrollingDirection.Y;
+		["BorderSizePixel"] = 0;
+		["CanvasSize"] = UDim2.new(0, 0, 1, 0);
+		["BackgroundColor3"] = self.Theme.Background;
+		["ScrollBarImageTransparency"] = 1;
+		["AutomaticCanvasSize"] = Enum.AutomaticSize.XY;
+		["Size"] = UDim2.new(1, 0, 0.94649, 0);
+		["ScrollBarImageColor3"] = Color3.fromRGB(0, 0, 0);
+		["Position"] = UDim2.new(0, 0, 0.05343, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["BackgroundTransparency"] = 1;
+		["Parent"] = self.TabFrame
+	})
+
+	UIListLayout({
+		["HorizontalFlex"] = Enum.UIFlexAlignment.SpaceAround;
+		["Wraps"] = true;
+		["Padding"] = UDim.new(0.05, 5);
+		["SortOrder"] = Enum.SortOrder.LayoutOrder;
+		["FillDirection"] = Enum.FillDirection.Horizontal;
+	}).Parent = self.TabFrameScrolling
+
+	self.TitleFrame = Frame({
+		["ZIndex"] = 3;
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["Size"] = UDim2.new(0.2, 0, 0.12, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[TitleFrame]];
+		["BackgroundTransparency"] = 1;
+		["Parent"] = self.Background
+	})
+
+	self.IconFrame = Frame({
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["Size"] = UDim2.new(0.27, 0, 0.64286, 0);
+		["Position"] = UDim2.new(0.06, 0, 0.16, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[IconFrame]];
+		["Parent"] = self.TitleFrame
+	})
+
+	local Gradient = UIGradient({
+		["Rotation"] = 45;
+	})
+
+	Gradient.Color = self.Theme.MainGradient;
+	Gradient.Parent = self.IconFrame
+
+	UICorner({}).Parent = self.IconFrame
+
+	self.Icon = ImageLabel({
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["Image"] = [[http://www.roblox.com/asset/?id=12988752403]];
+		["Size"] = UDim2.new(1, 0, 1, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["BackgroundTransparency"] = 1;
+		["Name"] = [[Icon]];
+		["Position"] = UDim2.new(-0.00667, 0, -0.00476, 0);
+		["Parent"] = self.IconFrame
+	})
+
+	UICorner({}).Parent = self.Icon
+
+	self.TitleLabel = Label({
+		["TextWrapped"] = true;
+		["BorderSizePixel"] = 0;
+		["TextSize"] = 13;
+		["TextXAlignment"] = Enum.TextXAlignment.Left;
+		["TextScaled"] = true;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+		["TextColor3"] = Color3.fromRGB(255, 255, 255);
+		["BackgroundTransparency"] = 1;
+		["Size"] = UDim2.new(2.17026, 0, 1.2963, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Text"] = self.Title;
+		["Name"] = [[Title]];
+		["Position"] = UDim2.new(1.33678, 0, -0.30893, 0);
+		["Parent"] = self.Icon
+	})
+
+	UITextSizeConstraint({["MaxTextSize"] = 13;}).Parent = self.TitleLabel
+
+	self.TitleVersion = Label({
+		["TextWrapped"] = true;
+		["BorderSizePixel"] = 0;
+		["TextSize"] = 11;
+		["TextXAlignment"] = Enum.TextXAlignment.Left;
+		["TextScaled"] = true;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+		["TextColor3"] = Color3.fromRGB(163, 138, 194);
+		["BackgroundTransparency"] = 1;
+		["Size"] = UDim2.new(2.17026, 0, 1.2963, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Text"] = [[V1.0.0]];
+		["Name"] = [[Version]];
+		["Position"] = UDim2.new(1.33678, 0, 0.17407, 0);
+		["Parent"] = self.IconFrame
+	})
+
+	UITextSizeConstraint({["MaxTextSize"] = 11;}).Parent = self.TitleVersion
+
+	self.TopFrame = Frame({
+		["ZIndex"] = -1;
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(27, 33, 45);
+		["Size"] = UDim2.new(0.998, 0, 0.09714, 0);
+		["Position"] = UDim2.new(0, 0, 0, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[TopFrame]];
+		["Parent"] = self.Background
+	})
+
+	UICorner({}).Parent = self.TopFrame
+
+	Frame({
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(27, 33, 45);
+		["Size"] = UDim2.new(0.04008, 0, 0.26471, 0);
+		["Position"] = UDim2.new(0.9521, 0, 0.72391, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+	}).Parent = self.TopFrame
+
+	UIStroke({["Color"] = self.Theme.Thickness;
+		['Thickness'] = 1
+	}).Parent = self.TopFrame
+
+	self.CloseButton = ImageButton({
+		["BorderSizePixel"] = 0;
+		["BackgroundTransparency"] = 1;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["Image"] = [[rbxassetid://10152135063]];
+		["Size"] = UDim2.new(0.03006, 0, 0.44118, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[CloseButton]];
+		["Position"] = UDim2.new(0.95, 0, 0.25, 0);
+		["Parent"] = self.TopFrame
+	})
+
+	self.ExtendButton = ImageButton({
+		["BorderSizePixel"] = 0;
+		["BackgroundTransparency"] = 1;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["Image"] = [[rbxassetid://87584126977170]];
+		["Size"] = UDim2.new(0.03006, 0, 0.44118, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Name"] = [[ExtendButton]];
+		["Position"] = UDim2.new(0.875, 0, 0.25, 0);
+		["Parent"] = self.TopFrame
+	})
+
+	if Properties.User then
+		self.UserFrame = Frame({
+			["BorderSizePixel"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["Size"] = UDim2.new(0.2, 0, 0.1, 0);
+			["Position"] = UDim2.new(0, 0, 0.81, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Name"] = [[UserFrame]];
+			["BackgroundTransparency"] = 1;
+			["Parent"] = self.Background
+		})
+
+		UIStroke({
+			["Thickness"] = 0.5;
+			["Color"] = self.Theme.Thickness;
+		}).Parent = self.UserFrame
+
+		self.UserIcon = Frame({
+			["BorderSizePixel"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(46, 56, 73);
+			["Size"] = UDim2.new(0.27, 0, 0.77143, 0);
+			["Position"] = UDim2.new(0.06, 0, 0.16, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Name"] = [[Icon]];
+			["Parent"] = self.UserFrame
+		})
+
+		self.ImageIcon = ImageLabel({
+			["BorderSizePixel"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["ImageColor3"] = Color3.fromRGB(168, 140, 251);
+			["Image"] = [[rbxassetid://81489458260315]];
+			["Size"] = UDim2.new(0.74074, 0, 0.74074, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["BackgroundTransparency"] = 1;
+			["Position"] = UDim2.new(0.135, 0, 0.125, 0);
+			["Parent"] = self.UserIcon
+		})
+
+		UICorner({["CornerRadius"] = UDim.new(1, 8);}).Parent = self.UserIcon
+
+		self.PlayerName = Label({
+			["TextWrapped"] = true;
+			["BorderSizePixel"] = 0;
+			["TextSize"] = 10;
+			["TextScaled"] = true;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+			["TextColor3"] = Color3.fromRGB(255, 255, 255);
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(1.94471, 0, 1.2963, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Text"] = LocalPlayer.Name;
+			["Name"] = [[PlayerNameLabel]];
+			["Position"] = UDim2.new(1.33678, 0, -0.30893, 0);
+			["Parent"] = self.UserIcon
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = 10;}).Parent = self.PlayerName
+
+		self.DisplayName = Label({
+			["TextWrapped"] = true;
+			["BorderSizePixel"] = 0;
+			["TextSize"] = 9;
+			["TextScaled"] = true;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+			["TextColor3"] = Color3.fromRGB(255, 255, 255);
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(1.94471, 0, 1.2963, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Text"] = LocalPlayer.DisplayName;
+			["Name"] = [[DisplayNameLabel]];
+			["Position"] = UDim2.new(1.33678, 0, 0.09848, 0);
+			["Parent"] = self.UserIcon
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = 9;}).Parent = self.DisplayName
+	end
+
+	UIStroke({
+		["Thickness"] = 2;
+		["Color"] = self.Theme.Thickness;
+	}).Parent = self.Background
+
+	UICorner({}).Parent = self.Background
+
+	UIAspectRatioConstraint({["AspectRatio"] = 1.42857;}).Parent = self.Background
+
+	Tween:CreateFovFrame(self.Background, 'In', OriginalSizeBackground, self.Blur)
+
+	self.CloseButton.Activated:Connect(function()
+		Tween:CreateFovFrame(self.Background, 'Out', OriginalSizeBackground, self.Blur)
+	end)
+
+	return setmetatable(self, UILib)
+end
+
+function UILib:Dashboard(Properties)
+	function self:CreateCommunityButton(Data)
+		self[Data.Title] = Frame({
+			["Size"] = UDim2.new(0.284, 0,0.319, 0);
+			["BackgroundTransparency"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["Parent"] = self.TabFrameScrolling;
+		})
+
+		UICorner({}).Parent = self[Data.Title]
+
+		if typeof(Data.ColorSequence) ~= 'ColorSequence' then
+			Data.ColorSequence = Assets.ColorSequences[Data.ColorSequence]
+		end
+
+		UIGradient({["Color"] = Data.ColorSequence}).Parent = self[Data.Title]
+		self[Data.Title .. 'Button'] = Button({
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(0.991, 0,1.052, 0);
+			["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+			["Text"] = Data.Title;
+			["TextColor3"] = Color3.fromRGB(255, 255, 255);
+			["TextScaled"] = true;
+			["TextSize"] = 14;
+			["TextWrapped"] = true;
+			["Parent"] = self[Data.Title]
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = 14;}).Parent = self[Data.Title .. 'Button']
+
+		ImageLabel({
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(0.221, 0,0.292, 0);
+			["Position"] = UDim2.new(0.383, 0,0.136, 0);
+			["Image"] = Assets.CommunityLogos[Data.Icon];
+		}).Parent = self[Data.Title]
+
+		local Description = Label({
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(0.996, 0,0.584, 0);
+			["Position"] = UDim2.new(-0.006, 0,0.483, 0);
+			["TextColor3"] = Color3.fromRGB(255, 255, 255);
+			["TextScaled"] = true;
+			["TextSize"] = 11;
+			["Text"] = Data.Description;
+			["TextWrapped"] = true;
+			["Parent"] = self[Data.Title]
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = 11;}).Parent = Description
+
+		self[Data.Title .. 'Button'].Activated:Connect(function()
+			print('Copied')
+		end)
+
+		Tween:AddHoverAndClick(self[Data.Title], self[Data.Title .. 'Button'])
+	end
+
+	function self:WelcomeFrame(Properties)
+		local WelcomeFrame = Frame({
+			["BorderSizePixel"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(99, 99, 99);
+			["Size"] = UDim2.new(0.91457, 0, 0.42049, 0);
+			["Position"] = UDim2.new(0.04271, 0, 0, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Parent"] = self.TabFrameScrolling
+		})
+
+		UIGradient({["Color"] = self.Theme.MainGradient;}).Parent = WelcomeFrame
+		UICorner({}).Parent = WelcomeFrame
+
+		local FrameInFrame = Frame({
+			["BorderSizePixel"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["Size"] = UDim2.new(0.09615, 0, 0.27838, 0);
+			["Position"] = UDim2.new(0.43407, 0, 0.09, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Parent"] = WelcomeFrame
+		})
+
+		UIGradient({Color = self.Theme.MainGradient;}).Parent = FrameInFrame
+
+		ImageLabel({
+			["BorderSizePixel"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["Image"] = [[http://www.roblox.com/asset/?id=12988752403]];
+			["Size"] = UDim2.new(1, 0, 1, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["BackgroundTransparency"] = 1;
+		}).Parent = FrameInFrame
+
+		UICorner({}).Parent = FrameInFrame
+
+		local Title = Label({
+			["TextWrapped"] = true;
+			["BorderSizePixel"] = 0;
+			["TextSize"] = 21;
+			["TextScaled"] = true;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+			["TextColor3"] = Color3.fromRGB(255, 255, 255);
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(6.66957, 0, 1, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Text"] = Properties.Title;
+			["Position"] = UDim2.new(-2.86957, 0, 0.95986, 0);
+			["Parent"] = FrameInFrame
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = 21;}).Parent = Title
+
+		local VersionLabel = Label({
+			["TextWrapped"] = true;
+			["BorderSizePixel"] = 0;
+			["TextSize"] = 11;
+			["TextXAlignment"] = Enum.TextXAlignment.Left;
+			["TextScaled"] = true;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.SemiBold, Enum.FontStyle.Normal);
+			["TextColor3"] = Color3.fromRGB(255, 255, 255);
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(2.94866, 0, 1, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Text"] = 'Version: ' .. self.Version;
+			["Position"] = UDim2.new(-2.06941, 0, 2.19986, 0);
+			["Parent"] = FrameInFrame
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = 11;}).Parent = VersionLabel
+
+		local Description = Label({
+			["TextWrapped"] = true;
+			["BorderSizePixel"] = 0;
+			["TextSize"] = 15;
+			["TextScaled"] = true;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Regular, Enum.FontStyle.Normal);
+			["TextColor3"] = Color3.fromRGB(159, 159, 159);
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(4.05714, 0, 1, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Text"] = Properties.Description;
+			["Position"] = UDim2.new(-1.584, 0, 1.51429, 0);
+			["Parent"] = FrameInFrame;
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = 15;}).Parent = Description
+
+		ImageLabel({
+			["BorderSizePixel"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["ImageColor3"] = Color3.fromRGB(168, 140, 251);
+			["Image"] = [[rbxassetid://113358054415754]];
+			["Size"] = UDim2.new(0.48571, 0, 0.48571, 0);
+			["BorderColor3"] = Color3.fromRGB(255, 255, 255);
+			["BackgroundTransparency"] = 1;
+			["Position"] = UDim2.new(-2.87512, 0, 2.45867, 0);
+		}).Parent = FrameInFrame
+
+		ImageLabel({
+			["BorderSizePixel"] = 0;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["ImageColor3"] = Color3.fromRGB(71, 194, 120);
+			["Image"] = [[rbxassetid://7461510428]];
+			["Size"] = UDim2.new(0.48571, 0, 0.48571, 0);
+			["BorderColor3"] = Color3.fromRGB(255, 255, 255);
+			["BackgroundTransparency"] = 1;
+			["Position"] = UDim2.new(1.59333, 0, 2.45867, 0);
+		}).Parent = FrameInFrame
+
+		local SecuredLabel = Label({
+			["TextWrapped"] = true;
+			["BorderSizePixel"] = 0;
+			["TextSize"] = 11;
+			["TextXAlignment"] = Enum.TextXAlignment.Left;
+			["TextScaled"] = true;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.SemiBold, Enum.FontStyle.Normal);
+			["TextColor3"] = Color3.fromRGB(255, 255, 255);
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(3.37511, 0, 1, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Text"] = [[Secure & Undetected]];
+			["Position"] = UDim2.new(2.33019, 0, 2.26023, 0);
+			["Parent"] = FrameInFrame
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = 11;}).Parent = SecuredLabel
+
+		UIAspectRatioConstraint({}).Parent = FrameInFrame
+	end
+
+	self:Tab({
+		Title = 'Dashboard',
+		Icon = 'layout-dashboard';
+		Callback = function()
+			self:WelcomeFrame(Properties.WelcomeFrame)
+
+			if Properties['Section'] then
+				local Section = Label({
+					["TextWrapped"] = true;
+					["BorderSizePixel"] = 0;
+					["TextSize"] = 14;
+					["TextXAlignment"] = Enum.TextXAlignment.Left;
+					["TextScaled"] = true;
+					["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+					["FontFace"] = Font.new([[rbxassetid://12187365977]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+					["TextColor3"] = Color3.fromRGB(255, 255, 255);
+					["BackgroundTransparency"] = 1;
+					["Size"] = UDim2.new(0.9397, 0, 0.11307, 0);
+					["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+					["Text"] = Properties.Section.Title;
+					["Position"] = UDim2.new(0.24874, 0, 0.49117, 0);
+					["Parent"] = self.TabFrameScrolling
+				})
+
+				UITextSizeConstraint({["MaxTextSize"] = 14;}).Parent = Section
+			end
+
+			for i = 1, #Properties.Buttons do
+				self:CreateCommunityButton(Properties.Buttons[i])
+			end
+		end,
+	})
+end
+
+function UILib:TabSection(Properties)
+	local TabSection = Label({
+		["TextWrapped"] = true;
+		["BorderSizePixel"] = 0;
+		["TextSize"] = 11;
+		["TextYAlignment"] = Enum.TextYAlignment.Bottom;
+		["TextScaled"] = true;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["FontFace"] = Font.new([[rbxassetid://12187365977]], Enum.FontWeight.Regular, Enum.FontStyle.Normal);
+		["TextColor3"] = Color3.fromRGB(46, 56, 73);
+		["BackgroundTransparency"] = 1;
+		["Size"] = UDim2.new(1.045, 0, 0.043, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Text"] = string.upper(Properties.Title);
+		["Parent"] = self.ModulesScrollingFrame
+	})
+
+	UITextSizeConstraint({["MaxTextSize"] = 11;}).Parent = TabSection
+end
+
+function UILib:Tab(Properties)
+	local self = {
+		ModulesScrollingFrame = self.ModulesScrollingFrame,
+		TabFrameScrolling = self.TabFrameScrolling,
+		Theme = self.Theme
+	}
+
+	self.Title = Properties.Title
+	self.Icon = Assets.Icons[Properties.Icon]
+
+	self.InfoParagraphEnabled = Properties.InfoParagraphEnabled or false
+
+	if self.InfoParagraphEnabled then
+		self.Callback = {
+			[1] = function()
+				local BackgroundFrame = Frame({
+					["BorderSizePixel"] = 0;
+					["BackgroundColor3"] = Color3.fromRGB(99, 99, 99);
+					["Size"] = UDim2.new(0.915, 0, 0.22, 0);
+					["Position"] = UDim2.new(0.04271, 0, 0, 0);
+					["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+					["Parent"] = self.TabFrameScrolling
+				})
+
+				UIGradient({['Color'] = self.Theme.MainGradient}).Parent = BackgroundFrame
+				UICorner({}).Parent = BackgroundFrame
+
+				local FrameInFrame = Frame({
+					["BorderSizePixel"] = 0;
+					["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+					["Size"] = UDim2.new(0.10005, 0, 0.65661, 0);
+					["Position"] = UDim2.new(0.04324, 0, 0.19334, 0);
+					["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+					["Parent"] = BackgroundFrame
+				})
+
+				UIGradient({['Color'] = self.Theme.MainGradient}).Parent = FrameInFrame
+				UICorner({}).Parent = FrameInFrame
+
+				local ImgLabel = ImageLabel({
+					["BorderSizePixel"] = 0;
+					["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+					["Image"] = self.Icon;
+					["Size"] = UDim2.new(1, 0, 1, 0);
+					["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+					["BackgroundTransparency"] = 1;
+					["Position"] = UDim2.new(-0.00302, 0, -0.01889, 0);
+					["Parent"] = FrameInFrame
+				})
+
+				UICorner({}).Parent = ImgLabel
+
+				local TitleLabel = Label({
+					["TextWrapped"] = true;
+					["BorderSizePixel"] = 0;
+					["TextSize"] = 21;
+					["TextXAlignment"] = Enum.TextXAlignment.Left;
+					["TextScaled"] = true;
+					["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+					["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+					["TextColor3"] = Color3.fromRGB(255, 255, 255);
+					["BackgroundTransparency"] = 1;
+					["Size"] = UDim2.new(6.66957, 0, 1, 0);
+					["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+					["Text"] = Properties.Title;
+					["Position"] = UDim2.new(1.2228, 0, -0.21019, 0);
+					["Parent"] = FrameInFrame
+				})
+
+				UITextSizeConstraint({['MaxTextSize'] = 21}).Parent = TitleLabel
+
+				local DescriptionLabel = Label({
+					["TextWrapped"] = true;
+					["BorderSizePixel"] = 0;
+					["TextSize"] = 15;
+					["TextXAlignment"] = Enum.TextXAlignment.Left;
+					["TextScaled"] = true;
+					["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+					["FontFace"] = Font.new([[rbxasset://fonts/families/SourceSansPro.json]], Enum.FontWeight.Regular, Enum.FontStyle.Normal);
+					["TextColor3"] = Color3.fromRGB(159, 159, 159);
+					["BackgroundTransparency"] = 1;
+					["Size"] = UDim2.new(8.343, 0,1, 0);
+					["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+					["Text"] = Properties.Description;
+					["Position"] = UDim2.new(1.21952, 0, 0.18579, 0);
+					["Parent"] = FrameInFrame
+				})
+
+				UITextSizeConstraint({['MaxTextSize'] = 15}).Parent = DescriptionLabel
+				UIAspectRatioConstraint({}).Parent = FrameInFrame
+			end,
+		}
+	else
+		self.Callback = {}
+	end
+
+	if Properties.Callback then
+		self.Callback[#self.Callback+1] = Properties.Callback
+		self.Callback[#self.Callback]()
+	end
+
+	local Button = Button({
+		["TextWrapped"] = true;
+		["BorderSizePixel"] = 0;
+		["TextSize"] = 11;
+		["TextScaled"] = true;
+		["TextColor3"] = Color3.fromRGB(157, 164, 176);
+		["BackgroundColor3"] = Color3.fromRGB(44, 35, 79);
+		["FontFace"] = Font.new([[rbxassetid://12187365977]], Enum.FontWeight.Regular, Enum.FontStyle.Normal);
+		["BackgroundTransparency"] = 1;
+		["Size"] = UDim2.new(1.09, 0, 0.04, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Text"] = [[]];
+		["Parent"] = self.ModulesScrollingFrame;
+	})
+
+	UICorner({["CornerRadius"] = UDim.new(1, 2);}).Parent = Button
+
+	ImageLabel({
+		["BorderSizePixel"] = 0;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["Image"] = self.Icon;
+		["Size"] = UDim2.new(0.13, 0,0.501, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["BackgroundTransparency"] = 1;
+		["Position"] = UDim2.new(0.104, 0,0.244, 0);
+	}).Parent = Button
+
+	UITextSizeConstraint({["MaxTextSize"] = 11;}).Parent = Button
+
+	local Title = Label({
+		["TextWrapped"] = true;
+		["BorderSizePixel"] = 0;
+		["TextSize"] = 11;
+		["TextScaled"] = true;
+		["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+		["FontFace"] = Font.new([[rbxassetid://12187365977]], Enum.FontWeight.Regular, Enum.FontStyle.Normal);
+		["TextColor3"] = Color3.fromRGB(157, 164, 176);
+		["BackgroundTransparency"] = 1;
+		["Size"] = UDim2.new(0.645, 0,1, 0);
+		["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+		["Text"] = self.Title;
+		["Position"] = UDim2.new(0.264, 0,-0.001, 0);
+		["Parent"] = Button
+	})
+
+	UITextSizeConstraint({["MaxTextSize"] = 11;}).Parent = Title
+
+	Button.Activated:Connect(function()
+		
+		if UILib._LastButton then
+			UILib._LastButton.BackgroundTransparency = 1
+		end
+		
+		Button.BackgroundTransparency = 0
+		UILib._LastButton = Button
+
+		local tabFrameScrolling = self.TabFrameScrolling
+		local fadeDuration = 0.25
+
+		local fadeFrame = Instance.new("Frame")
+		fadeFrame.Name = "TabFadeOverlay"
+		fadeFrame.Size = tabFrameScrolling.Size
+		fadeFrame.Position = tabFrameScrolling.Position
+		fadeFrame.BackgroundColor3 = self.Theme.Background
+		fadeFrame.BackgroundTransparency = 1
+		fadeFrame.ZIndex = tabFrameScrolling.ZIndex + 100
+		fadeFrame.Parent = tabFrameScrolling.Parent
+
+		local fadeOutTween = TweenService:Create(fadeFrame, TweenInfo.new(fadeDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0})
+		fadeOutTween:Play()
+		fadeOutTween.Completed:Wait()
+
+		for _, Element in tabFrameScrolling:GetChildren() do
+			if Element.ClassName ~= 'UIListLayout' then
+				Element:Destroy()
+			end
+		end
+
+		for i = 1, #self.Callback do
+			self.Callback[i]()
+		end
+
+		local fadeInTween = TweenService:Create(fadeFrame, TweenInfo.new(fadeDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 1})
+		fadeInTween:Play()
+		fadeInTween.Completed:Wait()
+
+		fadeFrame:Destroy()
+	end)
+
+	return setmetatable(self, UILib.Tabs)
+end
+
+UILib.Tabs.__index = UILib.Tabs
+
+function UILib.Tabs:NewCallback(Callback)
+	self.Callback = self.Callback or {}
+	table.insert(self.Callback, Callback)
+end
+
+function UILib.Tabs:Section(Properties)
+	self:NewCallback(function()
+		local Section = Label({
+			["TextWrapped"] = true;
+			["BorderSizePixel"] = 0;
+			["TextSize"] = Properties.TextSize;
+			["TextXAlignment"] = Enum.TextXAlignment[Properties.Alignment];
+			["TextScaled"] = true;
+			["BackgroundColor3"] = Color3.fromRGB(255, 255, 255);
+			["FontFace"] = Font.new([[rbxassetid://12187365977]], Enum.FontWeight.Bold, Enum.FontStyle.Normal);
+			["TextColor3"] = Color3.fromRGB(255, 255, 255);
+			["BackgroundTransparency"] = 1;
+			["Size"] = UDim2.new(0.9397, 0, 0.11307, 0);
+			["BorderColor3"] = Color3.fromRGB(0, 0, 0);
+			["Text"] = Properties.Title;
+			["Position"] = UDim2.new(0.24874, 0, 0.49117, 0);
+			["Parent"] = self.TabFrameScrolling
+		})
+
+		UITextSizeConstraint({["MaxTextSize"] = Properties.TextSize;}).Parent = Section
+	end)
+end
+
+UILib.Tabs.Modules.__index = UILib.Tabs.Modules
+
+function UILib.Tabs:Module(Properties)
+	
+	local ModuleObj = {}
+	ModuleObj.Parent = self
+	
+	self:NewCallback(function()
+		ModuleObj.ModuleFrame = Frame({
+			["Position"] = UDim2.new(0, 0, 0.134586, 0);
+			["Size"] = UDim2.new(0.450339, 0, 0.566, 0);
+			["BackgroundColor3"] = Color3.new(0.121569, 0.133333, 0.184314);
+			["Name"] = Properties.Title;
+			["Parent"] = self.TabFrameScrolling
+		})
+		
+		UICorner({["CornerRadius"] = UDim.new(0, 8)}).Parent = ModuleObj.ModuleFrame
+		
+		local ModuleNameLabel = Label({
+			["Text"] = Properties.Title;
+			["Size"] = UDim2.new(0.933647, 0, 0.142715, 0);
+			["Position"] = UDim2.new(0.0524402, 0, 0.019, 0);
+			["TextScaled"] = true;
+			["TextWrapped"] = true;
+			["TextXAlignment"] = Enum.TextXAlignment[Properties.Alignment];
+			["TextYAlignment"] = Enum.TextYAlignment.Top;
+			["BackgroundTransparency"] = 1;
+			["TextColor3"] = Color3.new(1, 1, 1);
+			["FontFace"] = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Bold);
+			["Parent"] = ModuleObj.ModuleFrame;
+		})
+		
+		UITextSizeConstraint({["MaxTextSize"] = Properties.TextSize;}).Parent = ModuleNameLabel
+	end)
+
+	return setmetatable(ModuleObj, UILib.Tabs.Modules)
+end
+
+function UILib.Tabs.Modules:print()
+	print(self)
+end
+
+return UILib
